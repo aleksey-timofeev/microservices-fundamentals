@@ -4,6 +4,7 @@ import com.alextim.resource.configuration.RabbitMQRetryTemplateConfig;
 import com.alextim.resource.configuration.RetryProperties;
 import com.alextim.resource.exception.TransientPublishException;
 import com.alextim.resource.factory.RetryTemplateFactory;
+import com.alextim.resource.service.messaging.producer.RabbitResourceEventProducer;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.AmqpConnectException;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
@@ -37,9 +38,9 @@ class ResourceEventPublisherRetryTest {
                         new AmqpConnectException("RabbitMQ unavailable", new IOException("connection refused"))
                 ))
                 .thenAnswer(invocation -> acknowledge(invocation.getArgument(1)));
-        var publisher = new RabbitResourceEventPublisher(streamBridge, Duration.ofSeconds(1), retryTemplate());
+        var publisher = new RabbitResourceEventProducer(streamBridge, Duration.ofSeconds(1), retryTemplate());
 
-        publisher.publish(17);
+        publisher.produce(17);
 
         verify(streamBridge, times(2)).send(eq(BINDING_NAME), any(Message.class));
     }
@@ -52,9 +53,9 @@ class ResourceEventPublisherRetryTest {
                         MessageBuilder.withPayload(17).build(),
                         new IllegalArgumentException()
                 ));
-        var publisher = new RabbitResourceEventPublisher(streamBridge, Duration.ofSeconds(1), retryTemplate());
+        var publisher = new RabbitResourceEventProducer(streamBridge, Duration.ofSeconds(1), retryTemplate());
 
-        assertThatThrownBy(() -> publisher.publish(17))
+        assertThatThrownBy(() -> publisher.produce(17))
                 .isInstanceOf(MessageHandlingException.class);
 
         verify(streamBridge).send(eq(BINDING_NAME), any(Message.class));
@@ -64,9 +65,9 @@ class ResourceEventPublisherRetryTest {
     void publish_retriesTransientPublishExceptionAndStopsAtMaximumAttempts() {
         StreamBridge streamBridge = mock(StreamBridge.class);
         when(streamBridge.send(eq(BINDING_NAME), any(Message.class))).thenReturn(false);
-        var publisher = new RabbitResourceEventPublisher(streamBridge, Duration.ofSeconds(1), retryTemplate());
+        var publisher = new RabbitResourceEventProducer(streamBridge, Duration.ofSeconds(1), retryTemplate());
 
-        assertThatThrownBy(() -> publisher.publish(17))
+        assertThatThrownBy(() -> publisher.produce(17))
                 .isInstanceOf(TransientPublishException.class);
 
         verify(streamBridge, times(3)).send(eq(BINDING_NAME), any(Message.class));

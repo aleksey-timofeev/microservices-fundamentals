@@ -1,0 +1,14 @@
+{
+  "STAGING": {
+    "id": 1,
+    "storageType": "STAGING",
+    "bucket": "staging-bucket",
+    "path": "files"
+  },
+  "PERMANENT": {
+    "id": 2,
+    "storageType": "PERMANENT",
+    "bucket": "permanent-bucket",
+    "path": "files"
+  }
+}

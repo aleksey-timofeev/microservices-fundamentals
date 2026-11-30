@@ -1,4 +1,5 @@
 **/.gitattributes
+!/.gitattributes
 
 # Maven
 **/.mvn/
