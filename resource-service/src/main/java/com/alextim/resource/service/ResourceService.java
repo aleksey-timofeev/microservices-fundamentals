@@ -1,11 +1,13 @@
 package com.alextim.resource.service;
 
 import com.alextim.resource.client.SongClient;
+import com.alextim.resource.client.StorageClient;
 import com.alextim.resource.event.ResourceUploadedEvent;
 import com.alextim.resource.exception.NotFoundException;
 import com.alextim.resource.persistence.entity.Resource;
 import com.alextim.resource.persistence.s3.ResourceStorage;
 import com.alextim.resource.repository.ResourceRepository;
+import com.alextim.resource.response.StorageResponse;
 import io.awspring.cloud.s3.S3Resource;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
@@ -15,6 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+
+import static com.alextim.resource.persistence.entity.StorageType.PERMANENT;
+import static com.alextim.resource.persistence.entity.StorageType.STAGING;
 
 @Service
 @Transactional(readOnly = true)
@@ -34,6 +39,8 @@ public class ResourceService {
     private static final String MP3_CONTENT_TYPE = "audio/mpeg";
 
     private final SongClient songClient;
+    private final StorageClient storageClient;
+
     private final ResourceRepository repository;
     private final ResourceStorage storage;
     private final ApplicationEventPublisher applicationEventPublisher;
@@ -44,11 +51,17 @@ public class ResourceService {
             throw new IllegalArgumentException(String.format(INVALID_MEDIA_TYPE_MSG, contentType));
         }
 
-        S3Resource s3Resource = storage.upload(file);
-        Resource resource = Resource.builder()
-                .location(s3Resource.getLocation().getObject())
-                .build();
-        Resource saved = repository.save(resource);
+        StorageResponse response = storageClient.getStorageByType(STAGING);
+
+        String bucket = response.bucket();
+        String path = response.path();
+        S3Resource s3Resource = storage.upload(bucket, path, file);
+
+        Resource saved = repository.save(Resource.builder()
+                .bucket(bucket)
+                .objectKey(s3Resource.getLocation().getObject())
+                .state(STAGING)
+                .build());
 
         Integer resourceId = saved.getId();
         applicationEventPublisher.publishEvent(ResourceUploadedEvent.builder()
@@ -61,7 +74,30 @@ public class ResourceService {
     public byte[] getResource(Integer id) {
         Resource resource = repository.findById(id).orElseThrow(() ->
                 new NotFoundException(String.format(CAN_NOT_FIND_RESOURCE_BY_ID_MSG, id)));
-        return storage.download(resource.getLocation());
+        return storage.download(resource.getBucket(), resource.getObjectKey());
+    }
+
+    @Transactional
+    public void moveToPermanent(Integer id) {
+        Resource resource = repository.findById(id).orElseThrow(() ->
+                new NotFoundException(String.format(CAN_NOT_FIND_RESOURCE_BY_ID_MSG, id)));
+        if (resource.getState() == PERMANENT) {
+            return;
+        }
+
+        String sourceBucket = resource.getBucket();
+        String sourceObjectKey = resource.getObjectKey();
+        byte[] file = storage.download(sourceBucket, sourceObjectKey);
+        StorageResponse permanentStorage = storageClient.getStorageByType(PERMANENT);
+
+        S3Resource uploadedResource = storage.upload(permanentStorage.bucket(), permanentStorage.path(), file);
+
+        resource.setBucket(permanentStorage.bucket());
+        resource.setObjectKey(uploadedResource.getLocation().getObject());
+        resource.setState(PERMANENT);
+        repository.save(resource);
+
+        storage.delete(sourceBucket, sourceObjectKey);
     }
 
     @Transactional
@@ -83,7 +119,7 @@ public class ResourceService {
         List<Integer> resourceIds = repository.findExistingIds(validIds);
         if (!resourceIds.isEmpty()) {
             Iterable<Resource> resources = repository.findAllById(resourceIds);
-            resources.forEach(resource -> storage.delete(resource.getLocation()));
+            resources.forEach(resource -> storage.delete(resource.getBucket(), resource.getObjectKey()));
             songClient.deleteSongMetadata(resourceIds);
             repository.deleteAllById(resourceIds);
         }

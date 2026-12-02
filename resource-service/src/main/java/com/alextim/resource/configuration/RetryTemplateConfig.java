@@ -13,12 +13,12 @@ import org.springframework.web.client.ResourceAccessException;
 import java.util.Map;
 
 @Configuration
-public class SongRetryTemplateConfig {
+public class RetryTemplateConfig {
     @Bean
     public RetryTemplate songRetryTemplate(
             RetryTemplateFactory retryTemplateFactory,
             RetryProperties retryProperties,
-            @Qualifier("songRetryPolicy") RetryPolicy retryPolicy
+            @Qualifier("defaultRestRetryPolicy") RetryPolicy retryPolicy
     ) {
         return retryTemplateFactory.create(
                 retryProperties,
@@ -26,7 +26,18 @@ public class SongRetryTemplateConfig {
     }
 
     @Bean
-    public RetryPolicy songRetryPolicy(RetryProperties properties) {
+    public RetryTemplate storageRetryTemplate(
+            RetryTemplateFactory retryTemplateFactory,
+            RetryProperties retryProperties,
+            @Qualifier("defaultRestRetryPolicy") RetryPolicy retryPolicy
+    ) {
+        return retryTemplateFactory.create(
+                retryProperties,
+                retryPolicy);
+    }
+
+    @Bean
+    public RetryPolicy defaultRestRetryPolicy(RetryProperties properties) {
         return new SimpleRetryPolicy(
                 properties.getMaxAttempts(),
                 Map.of(
