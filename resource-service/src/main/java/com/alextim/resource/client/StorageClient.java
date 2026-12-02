@@ -4,7 +4,9 @@ import com.alextim.resource.exception.NotFoundException;
 import com.alextim.resource.persistence.entity.StorageType;
 import com.alextim.resource.provider.StorageReferenceDataProvider;
 import com.alextim.resource.response.StorageResponse;
+import jakarta.annotation.PostConstruct;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +30,18 @@ public class StorageClient {
     private final RestClient storageRestClient;
     private final RetryTemplate storageRetryTemplate;
     private final StorageReferenceDataProvider storageReferenceDataProvider;
+    private final CircuitBreakerRegistry circuitBreakerRegistry;
+
+    @PostConstruct
+    void registerCircuitBreakerStateTransitionListener() {
+        circuitBreakerRegistry.circuitBreaker("storageService")
+                .getEventPublisher()
+                .onStateTransition(event -> log.info(
+                        "Circuit Breaker '{}' state changed: {} -> {}",
+                        event.getCircuitBreakerName(),
+                        event.getStateTransition().getFromState(),
+                        event.getStateTransition().getToState()));
+    }
 
     public List<StorageResponse> getStorages() {
         return storageRetryTemplate.execute(context -> storageRestClient.get()
