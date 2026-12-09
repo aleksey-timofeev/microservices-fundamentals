@@ -2,6 +2,7 @@ package com.alextim.resource.repository;
 
 import com.alextim.configuration.TestcontainersConfiguration;
 import com.alextim.resource.persistence.entity.Resource;
+import com.alextim.resource.persistence.entity.StorageType;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -19,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 )
 @Import(TestcontainersConfiguration.class)
 class ResourceRepositoryIT {
+    private static final String BUCKET_NAME = "test-bucket";
     private static final UUID FIRST_LOCATION_UUID = UUID.randomUUID();
     private static final UUID SECOND_LOCATION_UUID = UUID.randomUUID();
 
@@ -38,7 +40,9 @@ class ResourceRepositoryIT {
 
     private static Resource createResource(String uuid) {
         return Resource.builder()
-                .location(uuid)
+                .bucket(BUCKET_NAME)
+                .objectKey(uuid)
+                .state(StorageType.STAGING)
                 .build();
     }
 }

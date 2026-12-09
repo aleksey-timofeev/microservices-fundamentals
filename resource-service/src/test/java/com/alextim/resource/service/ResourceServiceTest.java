@@ -1,11 +1,14 @@
 package com.alextim.resource.service;
 
 import com.alextim.resource.client.SongClient;
+import com.alextim.resource.client.StorageClient;
 import com.alextim.resource.event.ResourceUploadedEvent;
 import com.alextim.resource.exception.NotFoundException;
 import com.alextim.resource.persistence.entity.Resource;
+import com.alextim.resource.persistence.entity.StorageType;
 import com.alextim.resource.persistence.s3.ResourceStorage;
 import com.alextim.resource.repository.ResourceRepository;
+import com.alextim.resource.response.StorageResponse;
 import io.awspring.cloud.s3.Location;
 import io.awspring.cloud.s3.S3Resource;
 import org.junit.jupiter.api.Test;
@@ -27,6 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
@@ -35,6 +39,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class ResourceServiceTest {
+    private static final String BUCKET_NAME = "test-bucket";
+    private static final String STORAGE_PATH = "/files";
+
     private static final String MP3_CONTENT_TYPE = "audio/mpeg";
     private static final String WAV_CONTENT_TYPE = "audio/wav";
 
@@ -60,6 +67,8 @@ class ResourceServiceTest {
 
     @Mock
     private ResourceRepository resourceRepository;
+    @Mock
+    private StorageClient storageClient;
     @Mock
     private ResourceStorage storage;
     @Mock
@@ -92,7 +101,9 @@ class ResourceServiceTest {
         Resource expected = createResource(FIRST_RESOURCE_ID, uuid);
         ResourceUploadedEvent expectedEvent = createResourceUploadedEvent(FIRST_RESOURCE_ID);
 
-        doReturn(s3Resource).when(storage).upload(FILE_CONTENT);
+        doReturn(new StorageResponse(1, StorageType.STAGING.name(), BUCKET_NAME, STORAGE_PATH))
+                .when(storageClient).getStorageByType(StorageType.STAGING);
+        doReturn(s3Resource).when(storage).upload(BUCKET_NAME, STORAGE_PATH, FILE_CONTENT);
         doReturn(location).when(s3Resource).getLocation();
         doReturn(uuid).when(location).getObject();
         doAnswer(invocation -> {
@@ -105,6 +116,8 @@ class ResourceServiceTest {
 
         verify(resourceRepository).save(resourceCaptor.capture());
         Resource actual = resourceCaptor.getValue();
+        verify(storageClient).getStorageByType(StorageType.STAGING);
+        verify(storage).upload(BUCKET_NAME, STORAGE_PATH, FILE_CONTENT);
 
         verify(applicationEventPublisher).publishEvent(resourceUploadedEventCaptor.capture());
         ResourceUploadedEvent actualEvent = resourceUploadedEventCaptor.getValue();
@@ -130,7 +143,7 @@ class ResourceServiceTest {
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage(String.format(CAN_NOT_FIND_RESOURCE_BY_ID_MSG, FIRST_RESOURCE_ID));
 
-        verify(storage, never()).download(any());
+        verify(storage, never()).download(anyString(), anyString());
     }
 
     @Test
@@ -143,13 +156,48 @@ class ResourceServiceTest {
                 .findById(FIRST_RESOURCE_ID);
         doReturn(FILE_CONTENT)
                 .when(storage)
-                .download(locationUuid);
+                .download(BUCKET_NAME, locationUuid);
 
         byte[] actualContent = testedInstance.getResource(FIRST_RESOURCE_ID);
 
         assertThat(actualContent).isEqualTo(FILE_CONTENT);
         verify(resourceRepository).findById(FIRST_RESOURCE_ID);
-        verify(storage).download(locationUuid);
+        verify(storage).download(BUCKET_NAME, locationUuid);
+    }
+
+    @Test
+    void moveToPermanent_shouldCopyResourceAndUpdateItsStorage_whenResourceIsStaging() {
+        String sourceObjectKey = UUID.randomUUID().toString();
+        String permanentObjectKey = UUID.randomUUID().toString();
+        Resource resource = createResource(FIRST_RESOURCE_ID, sourceObjectKey);
+
+        doReturn(Optional.of(resource)).when(resourceRepository).findById(FIRST_RESOURCE_ID);
+        doReturn(FILE_CONTENT).when(storage).download(BUCKET_NAME, sourceObjectKey);
+        doReturn(new StorageResponse(2, StorageType.PERMANENT.name(), "permanent-bucket", STORAGE_PATH))
+                .when(storageClient).getStorageByType(StorageType.PERMANENT);
+        doReturn(s3Resource).when(storage).upload("permanent-bucket", STORAGE_PATH, FILE_CONTENT);
+        doReturn(location).when(s3Resource).getLocation();
+        doReturn(permanentObjectKey).when(location).getObject();
+
+        testedInstance.moveToPermanent(FIRST_RESOURCE_ID);
+
+        assertThat(resource.getBucket()).isEqualTo("permanent-bucket");
+        assertThat(resource.getObjectKey()).isEqualTo(permanentObjectKey);
+        assertThat(resource.getState()).isEqualTo(StorageType.PERMANENT);
+        verify(resourceRepository).save(resource);
+        verify(storage).delete(BUCKET_NAME, sourceObjectKey);
+    }
+
+    @Test
+    void moveToPermanent_shouldDoNothing_whenResourceIsAlreadyPermanent() {
+        Resource resource = createResource(FIRST_RESOURCE_ID, "permanent-object");
+        resource.setBucket("permanent-bucket");
+        resource.setState(StorageType.PERMANENT);
+        doReturn(Optional.of(resource)).when(resourceRepository).findById(FIRST_RESOURCE_ID);
+
+        testedInstance.moveToPermanent(FIRST_RESOURCE_ID);
+
+        verifyNoInteractions(storageClient, storage);
     }
 
     @Test
@@ -197,8 +245,8 @@ class ResourceServiceTest {
         verify(resourceRepository).findExistingIds(requestedIds);
         verify(resourceRepository).findAllById(existingIds);
 
-        verify(storage).delete(firstLocationUuid);
-        verify(storage).delete(secondLocationUuid);
+        verify(storage).delete(BUCKET_NAME, firstLocationUuid);
+        verify(storage).delete(BUCKET_NAME, secondLocationUuid);
 
         verify(songClient).deleteSongMetadata(existingIds);
         verify(resourceRepository).deleteAllById(existingIds);
@@ -207,7 +255,9 @@ class ResourceServiceTest {
     private static Resource createResource(Integer resourceId, String uuid) {
         return Resource.builder()
                 .id(resourceId)
-                .location(uuid)
+                .bucket(BUCKET_NAME)
+                .objectKey(uuid)
+                .state(StorageType.STAGING)
                 .build();
     }
 

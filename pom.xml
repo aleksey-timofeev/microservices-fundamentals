@@ -10,10 +10,12 @@
 
     <modules>
         <module>eureka-server</module>
+        <module>config-server</module>
         <module>api-gateway</module>
         <module>resource-service</module>
         <module>resource-processor</module>
         <module>song-service</module>
+        <module>storage-service</module>
     </modules>
 
     <profiles>

@@ -7,9 +7,9 @@ import org.springframework.context.annotation.Configuration;
 import java.util.function.Consumer;
 
 @Configuration
-public class ResourceConsumer {
+public class ResourceUploadConsumer {
     @Bean
-    public Consumer<Integer> resourceUploaded(ResourceProcessingService processingService) {
-        return processingService::processEvent;
+    public Consumer<Integer> resourceUploaded(ResourceProcessingService service) {
+        return service::processEvent;
     }
 }

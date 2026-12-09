@@ -60,6 +60,7 @@ services:
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
       RESOURCE_UPLOADED_DESTINATION: ${RESOURCE_UPLOADED_DESTINATION}
+      RESOURCE_PROCESSED_DESTINATION: ${RESOURCE_PROCESSED_DESTINATION:-resource-processed}
       RESOURCE_PROCESSOR_GROUP: ${RESOURCE_PROCESSOR_GROUP}
       SONG_SERVICE_URL: ${SONG_SERVICE_URL}
       RESOURCE_SERVICE_URL: ${RESOURCE_SERVICE_URL}
@@ -85,21 +86,24 @@ services:
       SPRING_DATASOURCE_URL: ${RESOURCE_DB_URL}
       SPRING_DATASOURCE_USERNAME: ${RESOURCE_DB_USER}
       SPRING_DATASOURCE_PASSWORD: ${RESOURCE_DB_PASSWORD}
+
       CONFIG_SERVER_URL: ${CONFIG_SERVER_URL}
       SONG_SERVICE_URL: ${SONG_SERVICE_URL}
+      STORAGE_SERVICE_URL: ${STORAGE_SERVICE_URL}
+
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: ${EUREKA_URL}
       #Local Stack
       SPRING_CLOUD_AWS_ENDPOINT: ${AWS_ENDPOINT_URL}
       SPRING_CLOUD_AWS_REGION_STATIC: ${AWS_REGION}
       SPRING_CLOUD_AWS_CREDENTIALS_ACCESS_KEY: ${AWS_ACCESS_KEY_ID}
       SPRING_CLOUD_AWS_CREDENTIALS_SECRET_KEY: ${AWS_SECRET_ACCESS_KEY}
-      RESOURCE_SERVICE_STORAGE_BUCKET: ${AWS_S3_BUCKET}
       # Rabbit MQ
       SPRING_RABBITMQ_HOST: ${RABBITMQ_HOST}
       SPRING_RABBITMQ_PORT: ${RABBITMQ_HOST_PORT}
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
       RESOURCE_UPLOADED_DESTINATION: ${RESOURCE_UPLOADED_DESTINATION}
+      RESOURCE_PROCESSED_DESTINATION: ${RESOURCE_PROCESSED_DESTINATION:-resource-processed}
       SERVER_PORT: ${RESOURCE_SERVICE_PORT}
     ports:
       - "${RESOURCE_SERVICE_PORT}:${RESOURCE_SERVICE_PORT}"
@@ -193,6 +197,52 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+  storage-service:
+    build:
+      context: ./storage-service
+      dockerfile: Dockerfile
+    ports:
+      - "${STORAGE_SERVICE_PORT}:${STORAGE_SERVICE_PORT}"
+    environment:
+      SPRING_DATASOURCE_URL: ${STORAGE_DB_URL}
+      SPRING_DATASOURCE_USERNAME: ${STORAGE_DB_USER}
+      SPRING_DATASOURCE_PASSWORD: ${STORAGE_DB_PASSWORD}
+      CONFIG_SERVER_URL: ${CONFIG_SERVER_URL}
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: ${EUREKA_URL}
+      SERVER_PORT: ${STORAGE_SERVICE_PORT}
+    depends_on:
+      storage-db:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:$${SERVER_PORT}/actuator/health" ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+  storage-db:
+    image: ${POSTGRES_IMAGE}
+    environment:
+      POSTGRES_DB: ${STORAGE_DB_NAME}
+      POSTGRES_USER: ${STORAGE_DB_USER}
+      POSTGRES_PASSWORD: ${STORAGE_DB_PASSWORD}
+    ports:
+      - "${STORAGE_DB_PORT}:5432"  # Maps container port 5432 to host port 5434 (to avoid conflict)
+    volumes:
+      - ./init-scripts/storage-db:/docker-entrypoint-initdb.d
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
   localstack:
     image: localstack/localstack:latest
     env_file:
@@ -206,7 +256,7 @@ services:
       - '/var/run/docker.sock:/var/run/docker.sock'
       - './init-scripts/localstack/init-s3.sh:/etc/localstack/init/ready.d/init-s3.sh'
     healthcheck:
-      test: [ "CMD", "awslocal", "s3", "ls" ]
+      test: [ "CMD-SHELL", "set -eu; : \"$${AWS_S3_BUCKETS:?AWS_S3_BUCKETS is required}\"; set -f; IFS=,; set -- $$AWS_S3_BUCKETS; [ \"$$#\" -gt 0 ] || exit 1; for bucket do [ -n \"$$bucket\" ] || exit 1; awslocal s3api head-bucket --bucket \"$$bucket\" || exit 1; done" ]
       interval: 5s
       timeout: 5s
       retries: 20

@@ -1,7 +1,7 @@
 package com.alextim.resource.listener;
 
 import com.alextim.resource.event.ResourceUploadedEvent;
-import com.alextim.resource.service.messaging.ResourceEventPublisher;
+import com.alextim.resource.service.messaging.producer.ResourceEventProducer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -17,7 +17,7 @@ import static org.mockito.Mockito.verify;
 @ExtendWith(MockitoExtension.class)
 class ResourceEventListenerTest {
     @Mock
-    private ResourceEventPublisher resourceEventPublisher;
+    private ResourceEventProducer resourceEventProducer;
     @InjectMocks
     private ResourceEventListener resourceEventListener;
 
@@ -31,7 +31,7 @@ class ResourceEventListenerTest {
                 .build();
         resourceEventListener.onApplicationEvent(applicationEvent);
 
-        verify(resourceEventPublisher).publish(resourceIdCaptor.capture());
+        verify(resourceEventProducer).produce(resourceIdCaptor.capture());
         Integer resourceId = resourceIdCaptor.getValue();
 
         assertEquals(applicationEvent.getResourceId(), resourceId);

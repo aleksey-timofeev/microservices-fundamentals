@@ -1,4 +1,4 @@
-package com.alextim.resource.service.messaging;
+package com.alextim.resource.service.messaging.producer;
 
 import com.alextim.resource.exception.TransientPublishException;
 import org.springframework.amqp.AmqpConnectException;
@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 @Component
-public class RabbitResourceEventPublisher implements ResourceEventPublisher {
+public class RabbitResourceEventProducer implements ResourceEventProducer {
     private static final String BINDING_NAME = "resourceUploaded-out-0";
     private static final String EVENT_WAS_NOT_ACCEPTED_BY_MESSAGE_CHANNEL_MSG =
             "Resource-uploaded event was not accepted by the message channel";
@@ -33,7 +33,7 @@ public class RabbitResourceEventPublisher implements ResourceEventPublisher {
     private final Duration confirmTimeout;
     private final RetryTemplate retryTemplate;
 
-    public RabbitResourceEventPublisher(
+    public RabbitResourceEventProducer(
             StreamBridge streamBridge,
             @Value("${resource-service.event-publish-confirm-timeout:5s}") Duration confirmTimeout,
             @Qualifier("rabbitMQRetryTemplate") RetryTemplate retryTemplate
@@ -44,7 +44,7 @@ public class RabbitResourceEventPublisher implements ResourceEventPublisher {
     }
 
     @Override
-    public void publish(Integer resourceId) {
+    public void produce(Integer resourceId) {
         retryTemplate.execute(context -> {
             sendAndAwaitConfirm(resourceId);
             return null;
