@@ -10,6 +10,7 @@ import com.alextim.resource.repository.ResourceRepository;
 import com.alextim.resource.response.StorageResponse;
 import io.awspring.cloud.s3.S3Resource;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -24,6 +25,7 @@ import static com.alextim.resource.persistence.entity.StorageType.STAGING;
 @Service
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
+@Slf4j
 public class ResourceService {
     private static final String INVALID_MEDIA_TYPE_MSG =
             "Invalid file format: %s. Only MP3 files are allowed";
@@ -68,6 +70,7 @@ public class ResourceService {
                 .resourceId(resourceId)
                 .build());
 
+        log.info("Uploaded resource: resourceId={}", resourceId);
         return resourceId;
     }
 

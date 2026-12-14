@@ -1,8 +1,8 @@
 services:
   eureka-server:
     build:
-      context: ./eureka-server
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: eureka-server/Dockerfile
     ports:
       - "${EUREKA_SERVER_PORT}:${EUREKA_SERVER_PORT}"
     environment:
@@ -15,8 +15,8 @@ services:
       start_period: 30s
   api-gateway:
     build:
-      context: ./api-gateway
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: api-gateway/Dockerfile
     ports:
       - "${API_GATEWAY_PORT}:${API_GATEWAY_PORT}"
     environment:
@@ -33,8 +33,8 @@ services:
         condition: service_healthy
   config-server:
     build:
-      context: ./config-server
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: config-server/Dockerfile
     ports:
       - "${CONFIG_SERVER_PORT}:${CONFIG_SERVER_PORT}"
     environment:
@@ -52,8 +52,8 @@ services:
         condition: service_healthy
   resource-processor:
     build:
-      context: ./resource-processor
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: resource-processor/Dockerfile
     environment:
       SPRING_RABBITMQ_HOST: ${RABBITMQ_HOST}
       SPRING_RABBITMQ_PORT: ${RABBITMQ_HOST_PORT}
@@ -80,8 +80,8 @@ services:
       start_period: 60s
   resource-service:
     build:
-      context: ./resource-service
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: resource-service/Dockerfile
     environment:
       SPRING_DATASOURCE_URL: ${RESOURCE_DB_URL}
       SPRING_DATASOURCE_USERNAME: ${RESOURCE_DB_USER}
@@ -150,8 +150,8 @@ services:
       start_period: 10s
   song-service:
     build:
-      context: ./song-service
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: song-service/Dockerfile
     deploy:
       replicas: ${SONG_SERVICE_REPLICAS:-1}
     ports:
@@ -199,8 +199,8 @@ services:
       start_period: 10s
   storage-service:
     build:
-      context: ./storage-service
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: storage-service/Dockerfile
     ports:
       - "${STORAGE_SERVICE_PORT}:${STORAGE_SERVICE_PORT}"
     environment:
@@ -261,6 +261,65 @@ services:
       timeout: 5s
       retries: 20
       start_period: 30s
+  loki:
+    image: grafana/loki:3.7.0
+    command:
+      - -config.file=/etc/loki/loki-config.yaml
+    ports:
+      - "${LOKI_PORT}:3100"
+    volumes:
+      - ./observability/loki/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - loki-data:/loki
+    restart: unless-stopped
+  alloy:
+    image: grafana/alloy:v1.22.0
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    ports:
+      - "${ALLOY_PORT}:12345"
+    volumes:
+      - ./observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+      - alloy-data:/var/lib/alloy/data
+    depends_on:
+      loki:
+        condition: service_started
+    restart: unless-stopped
+  prometheus:
+    image: prom/prometheus:v3.9.1
+    ports:
+      - "${PROMETHEUS_PORT}:9090"
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+    restart: unless-stopped
+    healthcheck:
+      test: [ "CMD", "wget", "--spider", "-q", "http://localhost:9090/-/ready" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "${GRAFANA_PORT}:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./observability/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    restart: unless-stopped
   rabbitmq:
     image: rabbitmq:4-management
     ports:
@@ -275,3 +334,8 @@ services:
       timeout: 5s
       retries: 5
       start_period: 300s
+volumes:
+  loki-data:
+  alloy-data:
+  prometheus-data:
+  grafana-data:

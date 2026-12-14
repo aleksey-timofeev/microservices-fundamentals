@@ -8,6 +8,7 @@ import com.alextim.song.request.SongRequest;
 import com.alextim.song.response.SongResponse;
 import com.alextim.song.service.mapper.SongMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +19,7 @@ import java.util.List;
 @Service
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
+@Slf4j
 public class SongService {
     private static final String CAN_NOT_FIND_SONG_BY_ID_MSG = "Song metadata for ID=%s not found";
     private static final String METADATA_FOR_ID_ALREADY_EXISTS_MSG = "Metadata for resource ID=%s already exists";
@@ -40,6 +42,7 @@ public class SongService {
         }
         Song song = songMapper.toDomain(request);
         repository.save(song);
+        log.info("Saved song metadata: resourceId={}", resourceId);
     }
 
     public SongResponse getSongMetadata(Integer id) {

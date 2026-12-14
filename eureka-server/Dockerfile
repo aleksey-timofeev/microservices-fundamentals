@@ -3,10 +3,12 @@ FROM maven:4.0.0-rc-5-eclipse-temurin-17-alpine AS build
 
 WORKDIR /app
 
-COPY pom.xml .
+COPY pom.xml ./pom.xml
+COPY eureka-server/pom.xml ./eureka-server/pom.xml
+WORKDIR /app/eureka-server
 RUN mvn dependency:go-offline
 
-COPY src ./src
+COPY eureka-server/src ./src
 
 RUN mvn clean package -Dmaven.test.skip=true
 
@@ -14,7 +16,7 @@ RUN mvn clean package -Dmaven.test.skip=true
 FROM eclipse-temurin:17-jre-alpine-3.24
 
 WORKDIR /app
-COPY --from=build /app/target/*.jar app.jar
+COPY --from=build /app/eureka-server/target/*.jar app.jar
 
 EXPOSE 8761
 

@@ -19,10 +19,12 @@ public class RestClientConfig {
 
     @Bean
     public RestClient songRestClient(
+            RestClient.Builder builder,
             RestClientFactory restClientFactory,
             SongApiClientProperties properties
     ) {
         return restClientFactory.create(
+                builder,
                 properties.getBaseUrl(),
                 properties.getTimeouts()
         );
@@ -30,10 +32,12 @@ public class RestClientConfig {
 
     @Bean
     public RestClient storageRestClient(
+            RestClient.Builder builder,
             RestClientFactory restClientFactory,
             StorageApiClientProperties properties
     ) {
         return restClientFactory.create(
+                builder,
                 properties.getBaseUrl(),
                 properties.getTimeouts()
         );

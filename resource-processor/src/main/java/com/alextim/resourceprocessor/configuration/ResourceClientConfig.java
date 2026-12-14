@@ -11,10 +11,12 @@ import org.springframework.web.client.RestClient;
 public class ResourceClientConfig {
     @Bean
     public RestClient resourceRestClient(
+            RestClient.Builder builder,
             RestClientFactory restClientFactory,
             ResourceApiClientProperties properties
     ) {
         return restClientFactory.create(
+                builder,
                 properties.getBaseUrl(),
                 properties.getTimeouts()
         );
