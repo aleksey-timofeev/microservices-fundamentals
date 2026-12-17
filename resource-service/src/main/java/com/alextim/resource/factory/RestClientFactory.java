@@ -8,13 +8,13 @@ import static org.springframework.http.HttpHeaders.CONTENT_TYPE;
 import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 
 public class RestClientFactory {
-    public RestClient create(String baseUrl, TimeoutProperties timeouts) {
+    public RestClient create(RestClient.Builder builder, String baseUrl, TimeoutProperties timeouts) {
         var factory = new SimpleClientHttpRequestFactory();
 
         factory.setConnectTimeout(timeouts.getConnectTimeout());
         factory.setReadTimeout(timeouts.getReadTimeout() * 1000);
 
-        return RestClient.builder()
+        return builder.clone()
                 .baseUrl(baseUrl)
                 .defaultHeader(CONTENT_TYPE, APPLICATION_JSON_VALUE)
                 .requestFactory(factory)

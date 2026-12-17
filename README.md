@@ -65,6 +65,19 @@ In full Docker deployment mode, all microservices and infrastructure components 
 
 Docker Compose automatically loads configuration values from `.env` and `.localstack.env`. No additional IDE configuration or manual application profile switching is required.
 
+### Centralized application logs
+
+The Spring Boot loggers write ECS-formatted logs to stdout/stderr. `resource-service` and `song-service` also emit plain-text Tomcat access logs. Alloy collects logs from the seven application services and sends them to Loki, which persists them in the `loki-data` Docker volume.
+
+By default, the Loki API is available at `http://localhost:3100` (override with `LOKI_PORT`). Query it with LogQL selectors such as:
+
+```text
+{service_name="resource-service"}
+{service_name=~"api-gateway|resource-service|resource-processor|song-service|storage-service|eureka-server|config-server"}
+```
+
+For example, use the Loki HTTP API's `query_range` endpoint with the first selector to retrieve recent resource-service logs. The stable `service_name` label is the Compose service name, independent of container instance suffixes.
+
 ### Stopping the environment
 
 To stop all containers:

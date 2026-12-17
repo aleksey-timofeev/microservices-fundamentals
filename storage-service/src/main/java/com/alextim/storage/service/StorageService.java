@@ -5,6 +5,7 @@ import com.alextim.storage.repository.StorageRepository;
 import com.alextim.storage.request.StorageRequest;
 import com.alextim.storage.service.mapper.StorageMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,6 +16,7 @@ import java.util.List;
 @Service
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
+@Slf4j
 public class StorageService {
     private static final int MAX_CSV_STRING_LENGTH = 200;
     private static final String CSV_STRING_IS_TOO_LONG =
@@ -23,11 +25,13 @@ public class StorageService {
 
     private static final String INVALID_ID_MSG =
             "Invalid ID format: '%s'. Only positive integers are allowed";
+    private static final String RETRIEVE_STORAGES_MSG = "Retrieved storage configurations";
 
     private final StorageRepository repository;
     private final StorageMapper storageMapper;
 
     public Iterable<Storage> getStorages() {
+        log.info(RETRIEVE_STORAGES_MSG);
         return repository.findAll();
     }
 

@@ -113,7 +113,11 @@ class SongClientContractIT {
     private static SongClient createSongClient() {
         String baseUrl = BASE_URL_FORMAT.formatted(STUB_HOST, server.getAddress().getPort());
 
-        RestClient restClient = new RestClientFactory().create(baseUrl, new TimeoutProperties());
+        RestClient restClient = new RestClientFactory().create(
+                RestClient.builder(),
+                baseUrl,
+                new TimeoutProperties()
+        );
         SongMapper songMapper = Mappers.getMapper(SongMapper.class);
         RetryTemplate retryTemplate = new RetryTemplate();
         retryTemplate.setRetryPolicy(new SimpleRetryPolicy(SINGLE_RETRY_ATTEMPT));

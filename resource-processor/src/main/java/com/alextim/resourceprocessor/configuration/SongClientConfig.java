@@ -11,10 +11,12 @@ import org.springframework.web.client.RestClient;
 public class SongClientConfig {
     @Bean
     public RestClient songRestClient(
+            RestClient.Builder builder,
             RestClientFactory restClientFactory,
             SongApiClientProperties properties
     ) {
         return restClientFactory.create(
+                builder,
                 properties.getBaseUrl(),
                 properties.getTimeouts()
         );
