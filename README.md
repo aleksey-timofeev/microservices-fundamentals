@@ -11,8 +11,9 @@ LocalStack requires a Personal Auth Token for usage.
 #### Environment configuration
 
 1. Create `.env` from `.env.example` in the root of the project.
-2. Review the configuration values and update them if necessary.
-3. Keep your actual credentials and tokens out of version control.
+2. Replace the example Keycloak bootstrap and test-user passwords with strong local values. The test accounts are provisioned automatically; do not use these credentials for production.
+3. Review the remaining configuration values and update them if necessary.
+4. Keep your actual credentials and tokens out of version control.
 
 ### Local deployment
 
@@ -64,6 +65,8 @@ In full Docker deployment mode, all microservices and infrastructure components 
 4. Verify that all application health endpoints return `UP`.
 
 Docker Compose automatically loads configuration values from `.env` and `.localstack.env`. No additional IDE configuration or manual application profile switching is required.
+
+Keycloak is available at `http://localhost:8086`. On a fresh database, it imports the `microservices` realm, client, and roles from `keycloak/realm/microservices-realm.json`; the `keycloak-init` job then provisions the ADMIN and USER test accounts from `.env`. Realm import skips a realm that already exists in the persistent Keycloak database, so changes to the JSON are not automatically reconciled on restarts.
 
 ### Centralized application logs
 

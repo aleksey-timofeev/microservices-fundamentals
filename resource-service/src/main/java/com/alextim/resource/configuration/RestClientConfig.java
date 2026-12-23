@@ -4,6 +4,7 @@ import com.alextim.resource.factory.RestClientFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.web.client.RestClient;
 
 @Configuration
@@ -34,10 +35,11 @@ public class RestClientConfig {
     public RestClient storageRestClient(
             RestClient.Builder builder,
             RestClientFactory restClientFactory,
-            StorageApiClientProperties properties
+            StorageApiClientProperties properties,
+            ClientHttpRequestInterceptor storageServiceOAuth2Interceptor
     ) {
         return restClientFactory.create(
-                builder,
+                builder.clone().requestInterceptor(storageServiceOAuth2Interceptor),
                 properties.getBaseUrl(),
                 properties.getTimeouts()
         );

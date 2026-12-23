@@ -90,6 +90,9 @@ services:
       CONFIG_SERVER_URL: ${CONFIG_SERVER_URL}
       SONG_SERVICE_URL: ${SONG_SERVICE_URL}
       STORAGE_SERVICE_URL: ${STORAGE_SERVICE_URL}
+      KEYCLOAK_TOKEN_URI: ${KEYCLOAK_TOKEN_URI}
+      RESOURCE_SERVICE_CLIENT_ID: ${RESOURCE_SERVICE_CLIENT_ID}
+      RESOURCE_SERVICE_CLIENT_SECRET: ${RESOURCE_SERVICE_CLIENT_SECRET}
 
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: ${EUREKA_URL}
       #Local Stack
@@ -114,6 +117,8 @@ services:
         condition: service_healthy
       eureka-server:
         condition: service_healthy
+      keycloak-init:
+        condition: service_completed_successfully
       localstack:
         condition: service_healthy
       api-gateway:
@@ -210,6 +215,8 @@ services:
       CONFIG_SERVER_URL: ${CONFIG_SERVER_URL}
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: ${EUREKA_URL}
       SERVER_PORT: ${STORAGE_SERVICE_PORT}
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI}
+      KEYCLOAK_JWK_SET_URI: ${KEYCLOAK_JWK_SET_URI}
     depends_on:
       storage-db:
         condition: service_healthy
@@ -244,7 +251,7 @@ services:
       retries: 5
       start_period: 10s
   localstack:
-    image: localstack/localstack:latest
+    image: localstack/localstack:2026.10.8
     env_file:
       - .localstack.env
     ports:
@@ -256,11 +263,11 @@ services:
       - '/var/run/docker.sock:/var/run/docker.sock'
       - './init-scripts/localstack/init-s3.sh:/etc/localstack/init/ready.d/init-s3.sh'
     healthcheck:
-      test: [ "CMD-SHELL", "set -eu; : \"$${AWS_S3_BUCKETS:?AWS_S3_BUCKETS is required}\"; set -f; IFS=,; set -- $$AWS_S3_BUCKETS; [ \"$$#\" -gt 0 ] || exit 1; for bucket do [ -n \"$$bucket\" ] || exit 1; awslocal s3api head-bucket --bucket \"$$bucket\" || exit 1; done" ]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-      start_period: 30s
+      test: [ "CMD-SHELL", "set -eu; [ -n \"$$AWS_S3_BUCKETS\" ] || exit 1; export AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_DEFAULT_REGION=us-east-1; set -f; IFS=,; set -- $$AWS_S3_BUCKETS; [ \"$$#\" -gt 0 ] || exit 1; for bucket do [ -n \"$$bucket\" ] || exit 1; aws --endpoint-url=http://127.0.0.1:4566 s3api head-bucket --bucket \"$$bucket\" >/dev/null || exit 1; done" ]
+      interval: 15s
+      timeout: 20s
+      retries: 12
+      start_period: 60s
   loki:
     image: grafana/loki:3.7.0
     command:
@@ -321,7 +328,7 @@ services:
         condition: service_healthy
     restart: unless-stopped
   rabbitmq:
-    image: rabbitmq:4-management
+    image: rabbitmq:4.4.1-management
     ports:
       - "${RABBITMQ_HOST_PORT}:5672"
       - "${RABBITMQ_MANAGEMENT_HOST_PORT}:15672"
@@ -331,11 +338,101 @@ services:
     healthcheck:
       test: [ "CMD", "rabbitmq-diagnostics", "-q", "ping" ]
       interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 300s
+  keycloak-db:
+    image: ${POSTGRES_IMAGE}
+    environment:
+      POSTGRES_DB: ${KEYCLOAK_DB_NAME}
+      POSTGRES_USER: ${KEYCLOAK_DB_USER}
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+    ports:
+      - "${KEYCLOAK_DB_PORT}:5432"
+    volumes:
+      - keycloak-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"
+        ]
+      interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 300s
+      start_period: 10s
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.3
+    restart: unless-stopped
+    command: start-dev --import-realm
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: ${KEYCLOAK_DB_URL}
+      KC_DB_USERNAME: ${KEYCLOAK_DB_USER}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_PORT}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD}
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "${KEYCLOAK_PORT}:8080"
+    volumes:
+      - ./keycloak/realm:/opt/keycloak/data/import:ro
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - /usr/bin/bash
+        - -c
+        - |
+          set -e
+          exec 3<>/dev/tcp/127.0.0.1/9000
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+          IFS= read -r status <&3
+          [[ "$$status" == *" 200 "* ]]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 4m
+  keycloak-init:
+    image: quay.io/keycloak/keycloak:26.8.3
+    container_name: keycloak-init
+    restart: "no"
+    environment:
+      KEYCLOAK_SERVER_URL: http://keycloak:8080
+
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:?Set the Keycloak bootstrap administrator username}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?Set the Keycloak bootstrap administrator password}
+
+      KEYCLOAK_ADMIN_TEST_USERNAME: ${KEYCLOAK_ADMIN_TEST_USERNAME}
+      KEYCLOAK_ADMIN_TEST_PASSWORD: ${KEYCLOAK_ADMIN_TEST_PASSWORD:?Set the ADMIN test user password}
+      KEYCLOAK_ADMIN_TEST_FIRST_NAME: ${KEYCLOAK_ADMIN_TEST_FIRST_NAME}
+      KEYCLOAK_ADMIN_TEST_LAST_NAME: ${KEYCLOAK_ADMIN_TEST_LAST_NAME}
+      KEYCLOAK_ADMIN_TEST_EMAIL: ${KEYCLOAK_ADMIN_TEST_EMAIL}
+
+      KEYCLOAK_USER_TEST_USERNAME: ${KEYCLOAK_USER_TEST_USERNAME}
+      KEYCLOAK_USER_TEST_PASSWORD: ${KEYCLOAK_USER_TEST_PASSWORD:?Set the USER test user password}
+      KEYCLOAK_USER_TEST_FIRST_NAME: ${KEYCLOAK_USER_TEST_FIRST_NAME}
+      KEYCLOAK_USER_TEST_LAST_NAME: ${KEYCLOAK_USER_TEST_LAST_NAME}
+      KEYCLOAK_USER_TEST_EMAIL: ${KEYCLOAK_USER_TEST_EMAIL}
+
+      RESOURCE_SERVICE_CLIENT_ID: ${RESOURCE_SERVICE_CLIENT_ID}
+      RESOURCE_SERVICE_CLIENT_SECRET: ${RESOURCE_SERVICE_CLIENT_SECRET}
+    volumes:
+      - ./keycloak/scripts/create-users.sh:/opt/keycloak/create-users.sh:ro
+      - ./keycloak/scripts/create-resource-service-client.sh:/opt/keycloak/create-resource-service-client.sh:ro
+    entrypoint:
+      - /bin/bash
+      - -c
+      - /opt/keycloak/create-users.sh && /opt/keycloak/create-resource-service-client.sh
+    depends_on:
+      keycloak:
+        condition: service_healthy
 volumes:
   loki-data:
   alloy-data:
   prometheus-data:
   grafana-data:
+  keycloak-data:

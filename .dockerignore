@@ -1,0 +1,11 @@
+.git
+.idea
+**/*.iml
+**/target/
+**/.DS_Store
+.env
+.env.*
+.localstack.env
+.localstack.env.*
+volume/
+**/volume/
